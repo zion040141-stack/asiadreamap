@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>아시아 드림맵 🌏</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-app-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-database-compat.min.js"></script>
+<style>
+:root{
+  --bg:#07101e;--s1:#0d1828;--s2:#152032;--s3:#1b2a3e;
+  --bd:rgba(100,150,220,0.13);--bd2:rgba(100,150,220,0.24);
+  --tx:#e4eeff;--tx2:#7088b0;--tx3:#3d5272;
+  --ac:#f97316;--ac2:#fb923c;--teal:#2dd4bf;--gold:#fbbf24;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;font-family:'Noto Sans KR',sans-serif;background:var(--bg);color:var(--tx)}
+#root{display:flex;flex-direction:column;height:100vh}
+
+/* ── HEADER ── */
+#hdr{display:flex;align-items:center;justify-content:space-between;padding:0 16px;height:52px;background:var(--s1);border-bottom:1px solid var(--bd);flex-shrink:0;z-index:100;gap:10px}
+.logo{font-size:15px;font-weight:700;letter-spacing:-.3px;flex-shrink:0}.logo em{color:var(--ac);font-style:normal}
+.tabs{display:flex;gap:3px;background:var(--bg);padding:3px;border-radius:9px;border:1px solid var(--bd);flex-shrink:0}
+.tab{padding:5px 12px;border:none;background:transparent;color:var(--tx2);border-radius:6px;font-size:12px;font-family:inherit;font-weight:500;cursor:pointer;transition:.15s}
+.tab.on{background:var(--ac);color:#fff}
+#hdr-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+#badge{font-size:12px;color:var(--tx2);background:var(--s2);border:1px solid var(--bd);padding:3px 10px;border-radius:20px;white-space:nowrap}
+#badge b{color:var(--gold)}
+/* 우리 반 드림맵 버튼 */
+#dreammap-btn{padding:6px 12px;background:linear-gradient(135deg,#f97316,#fb923c);color:#fff;border:none;border-radius:8px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;transition:.2s;white-space:nowrap;display:none}
+#dreammap-btn.on{display:block}
+#dreammap-btn:hover{opacity:.88;transform:translateY(-1px)}
+
+/* ── BODY ── */
+#body{display:flex;flex:1;overflow:hidden}
+#mapwrap{flex:1;position:relative;overflow:hidden;background:#060e1a}
+#svgmap{width:100%;height:100%;display:block;cursor:grab}
+#svgmap:active{cursor:grabbing}
+#map-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:#060e1a;z-index:200}
+.spinner{width:36px;height:36px;border:3px solid var(--bd2);border-top-color:var(--ac);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#zoom{position:absolute;top:14px;right:14px;display:flex;flex-direction:column;gap:4px;z-index:50}
+.zbtn{width:32px;height:32px;background:var(--s1);border:1px solid var(--bd2);border-radius:8px;color:var(--tx);font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.15s;line-height:1}
+.zbtn:hover{background:var(--s2);color:var(--ac)}
+#legend{position:absolute;bottom:16px;left:14px;background:var(--s1);border:1px solid var(--bd2);border-radius:12px;padding:12px 14px;z-index:50;min-width:130px;display:none}
+#legend.on{display:block}
+.ltitle{font-size:10px;color:var(--tx2);text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px;font-weight:500}
+.litem{display:flex;align-items:center;gap:7px;margin-bottom:5px;font-size:12px;cursor:pointer;border-radius:5px;padding:3px 4px;transition:background .12s}
+.litem:hover{background:var(--s2)}.ldot{width:9px;height:9px;border-radius:50%;flex-shrink:0}.lcnt{margin-left:auto;color:var(--tx2);font-size:11px}
+
+/* ── SIDE ── */
+#side{width:316px;background:var(--s1);border-left:1px solid var(--bd);display:flex;flex-direction:column;flex-shrink:0;overflow:hidden}
+#sv{display:flex;flex-direction:column;padding:14px;gap:12px;overflow-y:auto;flex:1}
+.lbl{font-size:10px;color:var(--tx2);text-transform:uppercase;letter-spacing:1px;font-weight:500;margin-bottom:4px}
+.inp{background:var(--bg);border:1px solid var(--bd2);border-radius:9px;padding:9px 12px;color:var(--tx);font-size:13px;font-family:inherit;outline:none;width:100%;transition:border-color .2s}
+.inp:focus{border-color:var(--ac)}.inp::placeholder{color:var(--tx3)}
+select.inp{cursor:pointer}
+textarea.inp{resize:none;height:64px;line-height:1.5}
+.inp3row{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:7px}
+.inp2row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+/* 로그인 섹션 강조 */
+#login-sec{background:var(--s2);border:1px solid var(--bd2);border-radius:12px;padding:13px}
+#login-sec .lbl{color:var(--teal);margin-bottom:8px;font-size:10px}
+.login-confirm{background:var(--teal);color:#07101e;border:none;border-radius:9px;padding:9px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;width:100%;margin-top:10px;transition:.2s}
+.login-confirm:hover{opacity:.88}
+#info-badge{background:var(--s2);border:1px solid var(--bd2);border-radius:9px;padding:9px 12px;font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.info-txt{font-weight:600}.info-change{font-size:11px;color:var(--tx2);cursor:pointer;text-decoration:underline}
+.info-change:hover{color:var(--tx)}
+
+/* 검색 */
+.srchwrap{position:relative}
+#sres{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--s2);border:1px solid var(--bd2);border-radius:9px;z-index:9999;overflow:hidden;display:none;max-height:220px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#sres.open{display:block}
+.sitem{padding:9px 12px;font-size:13px;cursor:pointer;border-bottom:1px solid var(--bd);transition:background .1s}
+.sitem:last-child{border-bottom:none}.sitem:hover{background:var(--s3)}
+.sn{font-weight:500;color:var(--tx)}.sc{font-size:11px;color:var(--tx2);margin-top:1px}
+.sitem.add-custom{color:var(--ac);font-weight:500}
+
+/* 직접 추가 폼 */
+#custom-sec{background:var(--s2);border:1px dashed var(--ac);border-radius:10px;padding:11px;display:none;flex-direction:column;gap:8px}
+#custom-sec.on{display:flex}
+#custom-sec .lbl{color:var(--ac)}
+
+/* 사진 */
+#photo-area{border:1.5px dashed var(--bd2);border-radius:10px;min-height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;transition:.2s;position:relative;overflow:hidden}
+#photo-area:hover,#photo-area.drag-over{border-color:var(--ac);background:rgba(249,115,22,.05)}
+#photo-area.has-img{border-style:solid;border-color:var(--bd2)}
+#photo-preview{width:100%;height:100px;object-fit:cover;display:none;border-radius:8px}
+#photo-preview.on{display:block}
+.ph-hint{font-size:11px;color:var(--tx3);text-align:center;line-height:1.5}
+.ph-icon{font-size:20px;color:var(--tx3)}
+#photo-file{display:none}
+.ph-remove{position:absolute;top:5px;right:5px;background:rgba(0,0,0,.55);border:none;color:#fff;border-radius:50%;width:20px;height:20px;font-size:11px;cursor:pointer;display:none;align-items:center;justify-content:center;z-index:2;padding:0;line-height:1}
+#photo-area.has-img .ph-remove{display:flex}
+
+/* 색 */
+.cpick{display:flex;gap:7px;flex-wrap:wrap}
+.cdot{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:.15s;flex-shrink:0}
+.cdot:hover{transform:scale(1.15)}.cdot.on{border-color:#fff;transform:scale(1.15)}
+
+/* 핀 추가 버튼 */
+.addbtn{background:var(--ac);color:#fff;border:none;border-radius:11px;padding:12px;font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;transition:.2s}
+.addbtn:hover{background:var(--ac2);transform:translateY(-1px)}
+
+hr.div{border:none;border-top:1px solid var(--bd);flex-shrink:0}
+
+/* 내 핀 */
+#mypins{display:flex;flex-direction:column;gap:7px}
+.mpin{background:var(--bg);border:1px solid var(--bd);border-radius:9px;padding:9px 11px;display:flex;align-items:flex-start;gap:9px;cursor:pointer;transition:border-color .15s;position:relative}
+.mpin:hover{border-color:var(--bd2)}
+.mp-thumb{width:34px;height:34px;border-radius:6px;flex-shrink:0;background:var(--s2);display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--tx3);overflow:hidden}
+.mp-thumb img{width:100%;height:100%;object-fit:cover}
+.pname{font-size:13px;font-weight:500}.pcountry{font-size:11px;color:var(--teal);margin-top:1px}
+.preason{font-size:11px;color:var(--tx2);margin-top:2px;line-height:1.4}
+.pdel{position:absolute;top:7px;right:8px;background:none;border:none;color:var(--tx2);cursor:pointer;font-size:13px;opacity:0;transition:.15s;padding:0;line-height:1}
+.mpin:hover .pdel{opacity:1}.pdel:hover{color:#ef4444}
+
+/* ── 교사 뷰 ── */
+#tv{display:none;flex-direction:column;height:100%;overflow:hidden}
+#thdr{padding:12px 14px;border-bottom:1px solid var(--bd);flex-shrink:0}
+#thdr h3{font-size:14px;font-weight:700;margin-bottom:10px}
+.tstats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tst{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px 4px;text-align:center}
+.tstn{font-size:17px;font-weight:700;color:var(--gold)}.tstl{font-size:10px;color:var(--tx2);margin-top:1px}
+/* 교사 반 탭 */
+.t-class-tabs{display:flex;gap:4px;padding:10px 14px;border-bottom:1px solid var(--bd);overflow-x:auto;flex-shrink:0}
+.t-ctab{padding:5px 12px;border:1px solid var(--bd2);background:transparent;color:var(--tx2);border-radius:20px;font-size:11px;font-family:inherit;cursor:pointer;transition:.15s;white-space:nowrap;flex-shrink:0}
+.t-ctab.on{background:var(--ac);border-color:var(--ac);color:#fff}
+#tlist{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px}
+.sblock{background:var(--bg);border:1px solid var(--bd);border-radius:9px;overflow:hidden;flex-shrink:0}
+.shdr{padding:8px 11px;display:flex;align-items:center;gap:8px;cursor:pointer;transition:background .12s;border-bottom:1px solid transparent}
+.shdr:hover{background:var(--s2)}.shdr.open{border-bottom-color:var(--bd)}
+.sav{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0}
+.snm{font-size:12px;font-weight:500;flex:1}.scnt{font-size:10px;color:var(--tx2);background:var(--s2);padding:1px 7px;border-radius:20px}
+.spins{display:none;flex-direction:column;gap:4px;padding:6px 10px}.spins.open{display:flex}
+.tprow{display:flex;align-items:flex-start;gap:7px;padding:6px 5px;border-radius:7px;cursor:pointer;transition:background .12s;flex-shrink:0}.tprow:hover{background:var(--s2)}
+.tp-thumb{width:28px;height:28px;border-radius:5px;flex-shrink:0;background:var(--s2);overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--tx3)}
+.tp-thumb img{width:100%;height:100%;object-fit:cover}
+.tpplace{font-size:12px;font-weight:500}.tpreason{font-size:11px;color:var(--tx2);line-height:1.4}
+/* 교사 핀 삭제 버튼 */
+.tp-del{background:none;border:none;color:var(--tx3);cursor:pointer;font-size:13px;padding:0 2px;opacity:0;transition:opacity .15s;flex-shrink:0;line-height:1}
+.tprow:hover .tp-del{opacity:1}.tp-del:hover{color:#ef4444}
+/* 인기 국가 바 */
+.rank-item{display:flex;align-items:center;gap:7px;font-size:11px}
+.rank-bar-wrap{flex:1;background:var(--s2);border-radius:20px;height:6px;overflow:hidden}
+.rank-bar{height:100%;border-radius:20px;background:var(--ac);transition:width .3s}
+.rank-cnt{color:var(--tx2);font-size:10px;flex-shrink:0;min-width:20px;text-align:right}
+#tact{padding:10px;border-top:1px solid var(--bd);display:flex;flex-direction:column;gap:7px;flex-shrink:0}
+.abtn{padding:9px;border-radius:9px;font-size:12px;font-weight:500;font-family:inherit;cursor:pointer;border:1px solid var(--bd2);background:transparent;color:var(--tx);transition:.15s;text-align:center}
+.abtn:hover{background:var(--s2)}
+.abtn.pri{background:var(--teal);color:#07101e;border-color:var(--teal);font-weight:700}.abtn.pri:hover{opacity:.9}
+.abtn.red{color:#ef4444;border-color:rgba(239,68,68,.3)}.abtn.red:hover{background:rgba(239,68,68,.07)}
+
+/* ── PIN ── */
+.pinmark{cursor:pointer}.pin-body{transition:filter .15s}.pinmark:hover .pin-body{filter:brightness(1.4)}
+
+/* ── 핀 팝업 ── */
+#popup-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:500;align-items:center;justify-content:center}
+#popup-overlay.on{display:flex}
+#popup-card{background:var(--s1);border:1px solid var(--bd2);border-radius:18px;padding:20px;width:290px;max-width:92vw;position:relative;animation:popIn .2s ease}
+@keyframes popIn{from{opacity:0;transform:scale(.93)}to{opacity:1;transform:scale(1)}}
+.pop-close{position:absolute;top:11px;right:12px;background:none;border:none;color:var(--tx2);font-size:18px;cursor:pointer;padding:2px;line-height:1}
+.pop-close:hover{color:var(--tx)}
+.pop-img{width:100%;height:140px;object-fit:cover;border-radius:10px;margin-bottom:12px;display:none}
+.pop-img.on{display:block}
+.pop-noimg{width:100%;height:60px;background:var(--s2);border-radius:10px;margin-bottom:12px;display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--tx3)}
+.pop-student{font-size:11px;color:var(--teal);margin-bottom:3px;font-weight:600}
+.pop-place{font-size:16px;font-weight:700;margin-bottom:1px}
+.pop-country{font-size:12px;color:var(--tx2);margin-bottom:8px}
+.pop-reason{font-size:13px;color:var(--tx);line-height:1.55;background:var(--s2);border-radius:8px;padding:8px 10px}
+
+/* ── 우리 반 드림맵 갤러리 ── */
+#gallery-overlay{display:none;position:fixed;inset:0;z-index:700;flex-direction:column;background:var(--bg)}
+#gallery-overlay.on{display:flex}
+#gallery-hdr{display:flex;align-items:center;justify-content:space-between;padding:0 20px;height:54px;background:var(--s1);border-bottom:1px solid var(--bd);flex-shrink:0}
+#gallery-hdr h2{font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px}
+#gallery-hdr h2 em{color:var(--ac);font-style:normal}
+.gal-close{background:none;border:none;color:var(--tx2);font-size:20px;cursor:pointer;padding:4px;line-height:1}
+.gal-close:hover{color:var(--tx)}
+/* 갤러리 필터바 */
+#gallery-bar{display:flex;align-items:center;gap:10px;padding:10px 20px;border-bottom:1px solid var(--bd);flex-shrink:0;overflow-x:auto}
+.gal-filter{padding:5px 14px;border:1px solid var(--bd2);background:transparent;color:var(--tx2);border-radius:20px;font-size:12px;font-family:inherit;cursor:pointer;transition:.15s;white-space:nowrap;flex-shrink:0}
+.gal-filter.on{background:var(--ac);border-color:var(--ac);color:#fff}
+#gal-search{background:var(--s2);border:1px solid var(--bd2);border-radius:20px;padding:5px 14px;color:var(--tx);font-size:12px;font-family:inherit;outline:none;width:140px;margin-left:auto;flex-shrink:0}
+#gal-search::placeholder{color:var(--tx3)}
+/* 카드 */
+#gallery-grid{flex:1;overflow-y:auto;padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;align-content:start}
+.gcard{background:var(--s1);border:1px solid var(--bd);border-radius:14px;overflow:hidden;transition:transform .15s,border-color .15s;cursor:pointer;display:flex;flex-direction:column}
+.gcard:hover{transform:translateY(-3px);border-color:var(--bd2)}
+.gcard-img{width:100%;height:130px;background:var(--s2);display:flex;align-items:center;justify-content:center;font-size:32px;color:var(--tx3);overflow:hidden;position:relative;flex-shrink:0}
+.gcard-img img{width:100%;height:100%;object-fit:cover}
+.gcard-country-badge{position:absolute;bottom:7px;left:8px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;padding:2px 8px;border-radius:20px;backdrop-filter:blur(4px)}
+.gcard-body{padding:11px 13px 13px;display:flex;flex-direction:column;flex:1}
+.gcard-stu{font-size:10px;color:var(--teal);font-weight:600;margin-bottom:5px;display:flex;align-items:center;gap:6px}
+.gcard-num{color:var(--tx2);font-weight:400}
+.gcard-place{font-size:15px;font-weight:700;margin-bottom:3px}
+.gcard-reason{font-size:12px;color:var(--tx2);line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+/* 핀 없음 */
+.gal-empty{grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--tx2);font-size:14px}
+
+/* 갤러리 교사 반 탭 */
+#gal-class-tabs{flex-shrink:0;overflow-x:auto}
+.gal-ctab{padding:5px 13px;border:1px solid var(--bd2);background:transparent;color:var(--tx2);border-radius:20px;font-size:12px;font-family:inherit;cursor:pointer;transition:.15s;white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center}
+.gal-ctab:hover{border-color:var(--ac);color:var(--tx)}
+.gal-ctab.on{background:var(--ac);border-color:var(--ac);color:#fff}
+
+/* ── 공통 ── */
+#tip{position:fixed;background:var(--s2);border:1px solid var(--bd2);color:var(--tx);padding:6px 11px;border-radius:8px;font-size:12px;pointer-events:none;display:none;z-index:400;white-space:nowrap}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(14px);background:var(--s2);border:1px solid var(--bd2);color:var(--tx);padding:8px 18px;border-radius:20px;font-size:12px;z-index:9999;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--bd2);border-radius:2px}
+
+/* ── Firebase 설정 화면 ── */
+#setup-screen{position:fixed;inset:0;background:var(--bg);z-index:9000;display:flex;align-items:center;justify-content:center}
+#setup-card{background:var(--s1);border:1px solid var(--bd2);border-radius:20px;padding:36px 32px;width:440px;max-width:92vw}
+#setup-card .s-logo{font-size:28px;font-weight:700;margin-bottom:6px}.s-logo em{color:var(--ac);font-style:normal}
+#setup-card .s-sub{font-size:13px;color:var(--tx2);margin-bottom:28px;line-height:1.6}
+#setup-card .s-lbl{font-size:11px;color:var(--tx2);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;font-weight:500}
+#fb-url-inp{background:var(--bg);border:1px solid var(--bd2);border-radius:10px;padding:11px 14px;color:var(--tx);font-size:13px;font-family:inherit;outline:none;width:100%;transition:border-color .2s;margin-bottom:8px}
+#fb-url-inp:focus{border-color:var(--ac)}
+#fb-url-inp::placeholder{color:var(--tx3)}
+.s-hint{font-size:11px;color:var(--tx3);line-height:1.6;margin-bottom:20px}
+.s-hint code{background:var(--s2);padding:1px 6px;border-radius:4px;font-size:11px;color:var(--teal)}
+#setup-confirm{width:100%;padding:13px;background:var(--ac);color:#fff;border:none;border-radius:11px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;transition:.2s;margin-bottom:12px}
+#setup-confirm:hover{background:var(--ac2)}
+#setup-reset{width:100%;padding:9px;background:transparent;color:var(--tx2);border:1px solid var(--bd2);border-radius:10px;font-size:12px;font-family:inherit;cursor:pointer;transition:.15s}
+#setup-reset:hover{background:var(--s2);color:var(--tx)}
+.s-saved-wrap{background:var(--s2);border:1px solid var(--bd2);border-radius:10px;padding:10px 13px;margin-bottom:16px;display:none}
+.s-saved-lbl{font-size:10px;color:var(--teal);text-transform:uppercase;letter-spacing:.8px;margin-bottom:3px;font-weight:600}
+.s-saved-url{font-size:12px;color:var(--tx);word-break:break-all}
+</style>
+</head>
+<body>
+
+<!-- ── Firebase 설정 화면 ── -->
+<div id="setup-screen">
+  <div id="setup-card">
+    <div class="s-logo">🌏 아시아 <em>드림맵</em></div>
+    <div class="s-sub">사용하기 전에 Firebase 데이터베이스 URL을 입력해주세요.<br>한 번 입력하면 이 기기에 저장되어 다음부터는 자동으로 연결됩니다.</div>
+    <div class="s-saved-wrap" id="s-saved-wrap">
+      <div class="s-saved-lbl">저장된 Firebase URL</div>
+      <div class="s-saved-url" id="s-saved-url"></div>
+    </div>
+    <div class="s-lbl">Firebase Realtime Database URL</div>
+    <input id="fb-url-inp" placeholder="https://프로젝트명-default-rtdb.firebaseio.com">
+    <div class="s-hint">
+      Firebase 콘솔 → Realtime Database 화면 상단에서 복사하세요.<br>
+      형식 예시: <code>https://my-project-default-rtdb.firebaseio.com</code>
+    </div>
+    <button id="setup-confirm" onclick="confirmSetup()">시작하기 →</button>
+    <button id="setup-reset" onclick="resetSetup()" id="setup-reset-btn" style="display:none">다른 URL로 변경</button>
+  </div>
+</div>
+
+<div id="root">
+<!-- ── HEADER ── -->
+<div id="hdr">
+  <div class="logo">🌏 아시아 <em>드림맵</em></div>
+  <div class="tabs">
+    <button class="tab on" id="tab-s" onclick="setView('s')">✏️ 학생</button>
+    <button class="tab" id="tab-t" onclick="setView('t')">📊 교사</button>
+  </div>
+  <div id="hdr-right">
+    <div id="refresh-badge" style="font-size:11px;color:var(--tx3);background:var(--s2);border:1px solid var(--bd);padding:3px 10px;border-radius:20px;cursor:pointer;flex-shrink:0" onclick="startRealtimeSync();toast('🔄 새로고침!')" title="클릭하면 재연결">🔄 연결 중...</div>
+    <button id="dreammap-btn" onclick="openGallery()">🗺️ 우리 반 드림맵</button>
+    <div id="badge">핀 <b id="totcnt">0</b>개</div>
+  </div>
+</div>
+
+<div id="body">
+  <!-- ── MAP ── -->
+  <div id="mapwrap">
+    <svg id="svgmap"></svg>
+    <div id="map-loading"><div class="spinner"></div><span style="font-size:13px;color:var(--tx2)">지도 불러오는 중...</span></div>
+    <div id="zoom">
+      <button class="zbtn" onclick="zoomIn()">+</button>
+      <button class="zbtn" onclick="zoomOut()">−</button>
+      <button class="zbtn" style="font-size:13px" onclick="resetView()">⊙</button>
+    </div>
+    <div id="legend"></div>
+    <div id="tip"></div>
+    <div style="position:absolute;bottom:10px;right:14px;font-size:11px;color:rgba(255,255,255,0.35);pointer-events:none;z-index:50;letter-spacing:0.3px">© 지온T</div>
+  </div>
+
+  <!-- ── SIDE ── -->
+  <div id="side">
+
+    <!-- 학생 뷰 -->
+    <div id="sv">
+
+      <!-- 로그인 섹션 -->
+      <div id="login-sec">
+        <div class="lbl">반 · 번호 · 이름 선택</div>
+        <div class="inp3row">
+          <div>
+            <div class="lbl" style="color:var(--tx2);margin-bottom:3px">반</div>
+            <select class="inp" id="sel-class">
+              <option value="">반 선택</option>
+              <option>1반</option><option>2반</option><option>3반</option><option>4반</option><option>5반</option>
+            </select>
+          </div>
+          <div>
+            <div class="lbl" style="color:var(--tx2);margin-bottom:3px">번호</div>
+            <select class="inp" id="sel-num">
+              <option value="">번호</option>
+            </select>
+          </div>
+          <div>
+            <div class="lbl" style="color:var(--tx2);margin-bottom:3px">이름</div>
+            <input class="inp" id="sname" placeholder="홍길동" maxlength="8">
+          </div>
+        </div>
+        <button class="login-confirm" onclick="confirmInfo()">✓ 확인</button>
+      </div>
+
+      <!-- 확인 후 배지 -->
+      <div id="info-badge" style="display:none">
+        <div class="info-txt" id="info-txt"></div>
+        <span class="info-change" onclick="changeInfo()">변경</span>
+      </div>
+
+      <hr class="div">
+
+      <!-- 장소 검색 (정보 확인 후 활성) -->
+      <div id="search-area" style="opacity:.4;pointer-events:none">
+        <div class="lbl">장소 검색</div>
+        <div class="srchwrap">
+          <input class="inp" id="sinp" placeholder="도시 또는 나라 이름 검색..." autocomplete="off">
+          <div id="sres"></div>
+        </div>
+      </div>
+
+      <!-- 직접 추가 폼 -->
+      <div id="custom-sec">
+        <div class="lbl">📌 직접 장소 추가</div>
+        <div class="inp2row">
+          <div>
+            <div class="lbl" style="color:var(--tx2);margin-bottom:3px">국가</div>
+            <input class="inp" id="custom-country" placeholder="예) 인도">
+          </div>
+          <div>
+            <div class="lbl" style="color:var(--tx2);margin-bottom:3px">도시/장소</div>
+            <input class="inp" id="custom-city" placeholder="예) 뭄바이">
+          </div>
+        </div>
+        <div class="inp2row">
+          <div>
+            <div class="lbl" style="color:var(--tx2);margin-bottom:3px">위도</div>
+            <input class="inp" id="custom-lat" placeholder="예) 19.08" type="number" step="0.01">
+          </div>
+          <div>
+            <div class="lbl" style="color:var(--tx2);margin-bottom:3px">경도</div>
+            <input class="inp" id="custom-lng" placeholder="예) 72.88" type="number" step="0.01">
+          </div>
+        </div>
+        <div style="font-size:10px;color:var(--tx3)">위·경도 모르면 비워도 됩니다. 지도에서 대략 표시됩니다.</div>
+        <button onclick="applyCustomPlace()" style="padding:8px;background:var(--ac);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;width:100%">이 장소로 선택</button>
+        <button onclick="cancelCustom()" style="padding:6px;background:transparent;color:var(--tx2);border:1px solid var(--bd2);border-radius:8px;font-size:12px;font-family:inherit;cursor:pointer;width:100%">취소</button>
+      </div>
+
+      <!-- 장소 선택 후 입력 -->
+      <div id="extrasec" style="display:none;flex-direction:column;gap:11px">
+        <div class="inp2row">
+          <div><div class="lbl">국가</div><input class="inp" id="inp-country" readonly style="background:var(--s2);color:var(--tx2)"></div>
+          <div><div class="lbl">도시</div><input class="inp" id="inp-city" readonly style="background:var(--s2);color:var(--tx2)"></div>
+        </div>
+        <div><div class="lbl">가고 싶은 이유</div><textarea class="inp" id="rreason" placeholder="이 장소에 가고 싶은 이유를 3줄 이상 작성하세요."></textarea></div>
+        <div>
+          <div class="lbl">사진 첨부 — 클릭 또는 드래그</div>
+          <div id="photo-area" onclick="document.getElementById('photo-file').click()">
+            <img id="photo-preview" src="" alt="">
+            <span class="ph-icon" id="ph-icon">📷</span>
+            <span class="ph-hint" id="ph-hint">클릭 · 드래그 · Ctrl+V</span>
+            <button class="ph-remove" onclick="removePhoto(event)">✕</button>
+          </div>
+          <input type="file" id="photo-file" accept="image/*" onchange="loadPhotoFile(event)">
+        </div>
+        <button class="addbtn" onclick="addPin()">📍 지도에 핀 꽂기</button>
+      </div>
+
+      <hr class="div" id="mydiv" style="display:none">
+      <div id="mysec" style="display:none">
+        <div class="lbl" style="margin-bottom:7px">내 핀 <span id="mycnt">0</span>개</div>
+        <div id="mypins"></div>
+      </div>
+    </div>
+
+    <!-- 교사 뷰 -->
+    <div id="tv">
+      <div id="thdr">
+        <h3>📊 전체 현황</h3>
+        <div class="tstats">
+          <div class="tst"><div class="tstn" id="t-pins">0</div><div class="tstl">전체 핀</div></div>
+          <div class="tst"><div class="tstn" id="t-studs">0</div><div class="tstl">학생 수</div></div>
+          <div class="tst"><div class="tstn" id="t-classes">0</div><div class="tstl">참여 반</div></div>
+          <div class="tst"><div class="tstn" id="t-top">—</div><div class="tstl">인기 국가</div></div>
+        </div>
+        <!-- 인기 국가 순위 -->
+        <div id="t-country-rank" style="margin-top:10px;display:none">
+          <div style="font-size:10px;color:var(--tx2);text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px;font-weight:500">🏆 인기 국가 순위</div>
+          <div id="t-rank-list" style="display:flex;flex-direction:column;gap:4px"></div>
+        </div>
+      </div>
+      <!-- 반 탭 -->
+      <div class="t-class-tabs" id="t-class-tabs"></div>
+      <div id="tlist"></div>
+      <div id="tact">
+        <button class="abtn pri" onclick="fitAll()">🔍 전체 핀 보기</button>
+        <button class="abtn" onclick="openTeacherGallery()" style="border-color:var(--ac);color:var(--ac)">🗺️ 드림맵 갤러리 보기</button>
+        <button class="abtn" onclick="exportTxt()">📋 결과 텍스트 복사</button>
+        <button class="abtn red" onclick="clearAll()">🗑️ 전체 초기화</button>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ── 핀 팝업 ── -->
+<div id="popup-overlay" onclick="closePopupOverlay(event)">
+  <div id="popup-card">
+    <button class="pop-close" onclick="document.getElementById('popup-overlay').classList.remove('on')">✕</button>
+    <div class="pop-noimg" id="pop-noimg">📍</div>
+    <img class="pop-img" id="pop-img" src="" alt="">
+    <div class="pop-student" id="pop-student"></div>
+    <div class="pop-place" id="pop-place"></div>
+    <div class="pop-country" id="pop-country"></div>
+    <div class="pop-reason" id="pop-reason"></div>
+  </div>
+</div>
+
+<!-- ── 우리 반 드림맵 갤러리 ── -->
+<div id="gallery-overlay">
+  <div id="gallery-hdr">
+    <h2>🗺️ <em>아시아 드림맵</em> <span id="gal-class-name" style="font-size:13px;color:var(--tx2);font-weight:400"></span></h2>
+    <button class="gal-close" onclick="document.getElementById('gallery-overlay').classList.remove('on')">✕</button>
+  </div>
+  <!-- 교사 전용 반 탭 (교사 모드일 때만 표시) -->
+  <div id="gal-class-tabs" style="display:none;gap:6px;padding:10px 20px;border-bottom:1px solid var(--bd);overflow-x:auto;flex-shrink:0"></div>
+  <div id="gallery-bar">
+    <button class="gal-filter on" data-f="all" onclick="setGalFilter('all',this)">전체</button>
+    <button class="gal-filter" data-f="photo" onclick="setGalFilter('photo',this)">📷 사진 있는 것</button>
+    <input id="gal-search" placeholder="이름·나라·도시 검색..." oninput="renderGallery()">
+  </div>
+  <div id="gallery-grid"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ════════════════════════════════════════
+   장소 데이터
+════════════════════════════════════════ */
+const PLACES=[
+  {n:"서울",c:"대한민국",lat:37.57,lng:126.98},{n:"부산",c:"대한민국",lat:35.18,lng:129.08},
+  {n:"제주도",c:"대한민국",lat:33.49,lng:126.53},{n:"경주",c:"대한민국",lat:35.85,lng:129.22},
+  {n:"인천",c:"대한민국",lat:37.46,lng:126.71},{n:"전주",c:"대한민국",lat:35.82,lng:127.15},
+  {n:"강릉",c:"대한민국",lat:37.75,lng:128.88},{n:"여수",c:"대한민국",lat:34.76,lng:127.66},
+  {n:"도쿄",c:"일본",lat:35.68,lng:139.69},{n:"오사카",c:"일본",lat:34.69,lng:135.50},
+  {n:"교토",c:"일본",lat:35.01,lng:135.76},{n:"삿포로",c:"일본",lat:43.06,lng:141.35},
+  {n:"후쿠오카",c:"일본",lat:33.59,lng:130.40},{n:"나라",c:"일본",lat:34.69,lng:135.83},
+  {n:"나가사키",c:"일본",lat:32.75,lng:129.88},{n:"히로시마",c:"일본",lat:34.39,lng:132.45},
+  {n:"오키나와",c:"일본",lat:26.21,lng:127.68},{n:"고베",c:"일본",lat:34.69,lng:135.20},
+  {n:"하코네",c:"일본",lat:35.23,lng:139.03},{n:"닛코",c:"일본",lat:36.75,lng:139.60},
+  {n:"베이징",c:"중국",lat:39.91,lng:116.39},{n:"상하이",c:"중국",lat:31.23,lng:121.47},
+  {n:"시안",c:"중국",lat:34.34,lng:108.93},{n:"청두",c:"중국",lat:30.66,lng:104.06},
+  {n:"홍콩",c:"중국",lat:22.32,lng:114.17},{n:"장자제",c:"중국",lat:29.13,lng:110.48},
+  {n:"구이린",c:"중국",lat:25.27,lng:110.29},{n:"하얼빈",c:"중국",lat:45.75,lng:126.65},
+  {n:"마카오",c:"중국",lat:22.19,lng:113.54},{n:"리장",c:"중국",lat:26.87,lng:100.23},
+  {n:"황산",c:"중국",lat:30.13,lng:118.16},{n:"티베트 라싸",c:"중국",lat:29.65,lng:91.13},
+  {n:"타이베이",c:"대만",lat:25.03,lng:121.56},{n:"가오슝",c:"대만",lat:22.63,lng:120.30},
+  {n:"울란바토르",c:"몽골",lat:47.91,lng:106.88},{n:"고비사막",c:"몽골",lat:43.50,lng:106.50},
+  {n:"방콕",c:"태국",lat:13.75,lng:100.52},{n:"치앙마이",c:"태국",lat:18.79,lng:98.98},
+  {n:"푸켓",c:"태국",lat:7.89,lng:98.40},{n:"파타야",c:"태국",lat:12.93,lng:100.89},
+  {n:"크라비",c:"태국",lat:8.09,lng:98.91},{n:"코사무이",c:"태국",lat:9.53,lng:100.06},
+  {n:"코피피",c:"태국",lat:7.74,lng:98.77},{n:"아유타야",c:"태국",lat:14.36,lng:100.57},
+  {n:"하노이",c:"베트남",lat:21.03,lng:105.85},{n:"호치민",c:"베트남",lat:10.82,lng:106.63},
+  {n:"다낭",c:"베트남",lat:16.07,lng:108.22},{n:"호이안",c:"베트남",lat:15.88,lng:108.34},
+  {n:"하롱베이",c:"베트남",lat:20.91,lng:107.18},{n:"냐짱",c:"베트남",lat:12.24,lng:109.19},
+  {n:"사파",c:"베트남",lat:22.33,lng:103.84},{n:"달랏",c:"베트남",lat:11.94,lng:108.44},
+  {n:"푸꾸옥",c:"베트남",lat:10.28,lng:103.96},{n:"후에",c:"베트남",lat:16.46,lng:107.60},
+  {n:"발리",c:"인도네시아",lat:-8.35,lng:115.09},{n:"자카르타",c:"인도네시아",lat:-6.21,lng:106.85},
+  {n:"족자카르타",c:"인도네시아",lat:-7.80,lng:110.36},{n:"보로부두르",c:"인도네시아",lat:-7.61,lng:110.20},
+  {n:"코모도섬",c:"인도네시아",lat:-8.55,lng:119.48},{n:"롬복",c:"인도네시아",lat:-8.57,lng:116.35},
+  {n:"마닐라",c:"필리핀",lat:14.60,lng:120.98},{n:"보라카이",c:"필리핀",lat:11.97,lng:121.92},
+  {n:"팔라완",c:"필리핀",lat:9.84,lng:118.74},{n:"세부",c:"필리핀",lat:10.32,lng:123.90},
+  {n:"보홀",c:"필리핀",lat:9.85,lng:124.14},{n:"시아르가오",c:"필리핀",lat:9.84,lng:126.05},
+  {n:"엘니도",c:"필리핀",lat:11.19,lng:119.44},
+  {n:"쿠알라룸푸르",c:"말레이시아",lat:3.14,lng:101.69},{n:"코타키나발루",c:"말레이시아",lat:5.98,lng:116.07},
+  {n:"페낭",c:"말레이시아",lat:5.41,lng:100.33},{n:"랑카위",c:"말레이시아",lat:6.35,lng:99.80},
+  {n:"말라카",c:"말레이시아",lat:2.19,lng:102.25},
+  {n:"싱가포르",c:"싱가포르",lat:1.35,lng:103.82},
+  {n:"양곤",c:"미얀마",lat:16.87,lng:96.19},{n:"바간",c:"미얀마",lat:21.17,lng:94.86},
+  {n:"인레호수",c:"미얀마",lat:20.53,lng:96.90},
+  {n:"프놈펜",c:"캄보디아",lat:11.56,lng:104.92},{n:"앙코르와트",c:"캄보디아",lat:13.41,lng:103.87},
+  {n:"비엔티안",c:"라오스",lat:17.97,lng:102.60},{n:"루앙프라방",c:"라오스",lat:19.88,lng:102.13},
+  {n:"방비엥",c:"라오스",lat:18.71,lng:102.45},
+  {n:"뉴델리",c:"인도",lat:28.61,lng:77.21},{n:"뭄바이",c:"인도",lat:19.08,lng:72.88},
+  {n:"아그라 (타지마할)",c:"인도",lat:27.17,lng:78.04},{n:"자이푸르",c:"인도",lat:26.91,lng:75.79},
+  {n:"고아",c:"인도",lat:15.30,lng:74.12},{n:"바라나시",c:"인도",lat:25.32,lng:82.97},
+  {n:"케랄라",c:"인도",lat:10.85,lng:76.27},{n:"다르질링",c:"인도",lat:27.04,lng:88.26},
+  {n:"카트만두",c:"네팔",lat:27.72,lng:85.32},{n:"포카라",c:"네팔",lat:28.21,lng:83.99},
+  {n:"에베레스트 베이스캠프",c:"네팔",lat:28.00,lng:86.85},
+  {n:"콜롬보",c:"스리랑카",lat:6.93,lng:79.85},{n:"시기리야",c:"스리랑카",lat:7.95,lng:80.76},
+  {n:"말레",c:"몰디브",lat:4.17,lng:73.51},
+  {n:"팀푸",c:"부탄",lat:27.47,lng:89.64},{n:"파로",c:"부탄",lat:27.43,lng:89.42},
+  {n:"아스타나",c:"카자흐스탄",lat:51.18,lng:71.45},{n:"알마티",c:"카자흐스탄",lat:43.26,lng:76.95},
+  {n:"사마르칸트",c:"우즈베키스탄",lat:39.65,lng:66.96},{n:"부하라",c:"우즈베키스탄",lat:39.77,lng:64.42},
+  {n:"히바",c:"우즈베키스탄",lat:41.38,lng:60.36},
+  {n:"두바이",c:"아랍에미리트",lat:25.20,lng:55.27},{n:"아부다비",c:"아랍에미리트",lat:24.47,lng:54.37},
+  {n:"이스탄불",c:"튀르키예",lat:41.01,lng:28.95},{n:"카파도키아",c:"튀르키예",lat:38.64,lng:34.83},
+  {n:"파묵칼레",c:"튀르키예",lat:37.92,lng:29.12},{n:"안탈야",c:"튀르키예",lat:36.89,lng:30.71},
+  {n:"리야드",c:"사우디아라비아",lat:24.68,lng:46.72},{n:"메카",c:"사우디아라비아",lat:21.39,lng:39.86},
+  {n:"테헤란",c:"이란",lat:35.69,lng:51.39},{n:"이스파한",c:"이란",lat:32.66,lng:51.68},
+  {n:"예루살렘",c:"이스라엘",lat:31.77,lng:35.22},{n:"텔아비브",c:"이스라엘",lat:32.09,lng:34.78},
+  {n:"암만",c:"요르단",lat:31.95,lng:35.93},{n:"페트라",c:"요르단",lat:30.33,lng:35.44},
+  {n:"도하",c:"카타르",lat:25.28,lng:51.53},
+  {n:"무스카트",c:"오만",lat:23.61,lng:58.59},
+  {n:"트빌리시",c:"조지아",lat:41.69,lng:44.83},
+  {n:"블라디보스토크",c:"러시아",lat:43.12,lng:131.89},{n:"바이칼호",c:"러시아",lat:53.50,lng:108.17},
+  /* 누락 국가 추가 */
+  {n:"나이피도",c:"미얀마",lat:19.74,lng:96.13},
+  {n:"마나마",c:"바레인",lat:26.22,lng:50.59},
+  {n:"예레반",c:"아르메니아",lat:40.18,lng:44.51},
+  {n:"바쿠",c:"아제르바이잔",lat:40.41,lng:49.87},
+  {n:"반다르스리브가완",c:"브루나이",lat:4.94,lng:114.94},
+  {n:"딜리",c:"동티모르",lat:-8.56,lng:125.58},
+  {n:"쿠웨이트시티",c:"쿠웨이트",lat:29.37,lng:47.98},
+  {n:"베이루트",c:"레바논",lat:33.89,lng:35.50},
+  {n:"말레",c:"몰디브",lat:4.17,lng:73.51},
+  {n:"다마스쿠스",c:"시리아",lat:33.51,lng:36.29},
+  {n:"두샨베",c:"타지키스탄",lat:38.56,lng:68.77},
+  {n:"아슈하바트",c:"투르크메니스탄",lat:37.95,lng:58.38},
+  {n:"비슈케크",c:"키르기스스탄",lat:42.87,lng:74.60},
+  {n:"사나",c:"예멘",lat:15.35,lng:44.21},
+  {n:"아부다비",c:"아랍에미리트",lat:24.47,lng:54.37},
+  {n:"앙카라",c:"튀르키예",lat:39.93,lng:32.86},
+  {n:"콜롬보",c:"스리랑카",lat:6.93,lng:79.85},
+  {n:"다카",c:"방글라데시",lat:23.81,lng:90.41},
+  {n:"이슬라마바드",c:"파키스탄",lat:33.72,lng:73.04},
+  {n:"카불",c:"아프가니스탄",lat:34.53,lng:69.17},
+  {n:"팀푸",c:"부탄",lat:27.47,lng:89.64},
+  {n:"하노이",c:"베트남",lat:21.03,lng:105.85},
+  {n:"울란바토르",c:"몽골",lat:47.91,lng:106.88},
+  {n:"평양",c:"북한",lat:39.03,lng:125.75},
+  {n:"타이베이",c:"대만",lat:25.03,lng:121.56},
+  {n:"프놈펜",c:"캄보디아",lat:11.56,lng:104.92},
+  {n:"비엔티안",c:"라오스",lat:17.97,lng:102.60},
+  {n:"쿠알라룸푸르",c:"말레이시아",lat:3.14,lng:101.69},
+  {n:"마닐라",c:"필리핀",lat:14.60,lng:120.98},
+  {n:"싱가포르",c:"싱가포르",lat:1.35,lng:103.82},
+  {n:"자카르타",c:"인도네시아",lat:-6.21,lng:106.85},
+  {n:"카트만두",c:"네팔",lat:27.72,lng:85.32},
+  {n:"뉴델리",c:"인도",lat:28.61,lng:77.21},
+  {n:"베이징",c:"중국",lat:39.91,lng:116.39},
+  {n:"서울",c:"대한민국",lat:37.57,lng:126.98},
+  {n:"도쿄",c:"일본",lat:35.68,lng:139.69},
+];
+
+/* ════════════════════════════════════════
+   아시아 지역 분류 & 색상
+   동아시아=노란색, 동남아시아=연두색, 남부아시아=초록색
+   중앙아시아=보라색, 서남아시아=주황색
+════════════════════════════════════════ */
+const REGION_COLOR={
+  // 동아시아 — 노란색
+  156:'#d4a843',392:'#d4a843',410:'#d4a843',408:'#d4a843',496:'#d4a843',158:'#d4a843',
+  // 동남아시아 — 연두색
+  104:'#7cb87c',116:'#7cb87c',360:'#7cb87c',418:'#7cb87c',458:'#7cb87c',
+  608:'#7cb87c',702:'#7cb87c',704:'#7cb87c',764:'#7cb87c',626:'#7cb87c',96:'#7cb87c',
+  // 남부아시아 — 초록색
+  50:'#3a8a5c',64:'#3a8a5c',356:'#3a8a5c',462:'#3a8a5c',524:'#3a8a5c',
+  586:'#3a8a5c',144:'#3a8a5c',4:'#3a8a5c',
+  // 중앙아시아 — 보라색
+  398:'#8b6bb5',417:'#8b6bb5',762:'#8b6bb5',795:'#8b6bb5',860:'#8b6bb5',
+  // 서남아시아 — 주황색
+  31:'#d4823a',48:'#d4823a',51:'#d4823a',268:'#d4823a',275:'#d4823a',
+  364:'#d4823a',368:'#d4823a',376:'#d4823a',400:'#d4823a',414:'#d4823a',
+  422:'#d4823a',512:'#d4823a',634:'#d4823a',682:'#d4823a',760:'#d4823a',
+  784:'#d4823a',792:'#d4823a',887:'#d4823a',
+};
+function regionColor(id){ return REGION_COLOR[+id]||'#1a3352'; }
+function regionHover(id){
+  const c=REGION_COLOR[+id];
+  if(!c) return '#1f4268';
+  // 약간 밝게
+  return c;
+}
+
+const ASIA_NUMERIC=new Set([
+  4,31,48,50,51,64,96,104,116,144,156,158,268,275,
+  356,364,368,376,392,398,400,408,410,414,417,418,422,
+  458,462,496,512,524,586,608,626,634,682,702,704,
+  760,762,764,784,792,795,860,887,
+]);
+
+const ISO_KO={
+  4:"아프가니스탄",31:"아제르바이잔",48:"바레인",50:"방글라데시",
+  51:"아르메니아",64:"부탄",96:"브루나이",104:"미얀마",116:"캄보디아",
+  144:"스리랑카",156:"중국",158:"대만",268:"조지아",275:"팔레스타인",
+  356:"인도",364:"이란",368:"이라크",376:"이스라엘",392:"일본",
+  398:"카자흐스탄",400:"요르단",408:"북한",410:"대한민국",414:"쿠웨이트",
+  417:"키르기스스탄",418:"라오스",422:"레바논",458:"말레이시아",462:"몰디브",
+  496:"몽골",512:"오만",524:"네팔",586:"파키스탄",608:"필리핀",
+  626:"동티모르",634:"카타르",682:"사우디아라비아",702:"싱가포르",
+  704:"베트남",760:"시리아",762:"타지키스탄",764:"태국",784:"아랍에미리트",
+  792:"튀르키예",795:"투르크메니스탄",860:"우즈베키스탄",887:"예멘",
+};
+
+// 국가명 지도 레이블 위치 (국가명+중심좌표)
+const COUNTRY_LABELS=[
+  // 동아시아
+  {n:"중국",lat:35,lng:104},{n:"일본",lat:36,lng:138},{n:"대한민국",lat:36,lng:128},
+  {n:"북한",lat:40,lng:127},{n:"몽골",lat:47,lng:104},{n:"대만",lat:23.5,lng:121},
+  // 동남아시아
+  {n:"베트남",lat:16,lng:106},{n:"태국",lat:15,lng:101},{n:"미얀마",lat:19,lng:96},
+  {n:"캄보디아",lat:12,lng:105},{n:"라오스",lat:18,lng:103},{n:"말레이시아",lat:4,lng:109},
+  {n:"인도네시아",lat:-2,lng:118},{n:"필리핀",lat:12,lng:122},{n:"싱가포르",lat:1.3,lng:104},
+  {n:"브루나이",lat:4.5,lng:114.7},{n:"동티모르",lat:-8.8,lng:125.9},
+  // 남부아시아
+  {n:"인도",lat:22,lng:80},{n:"파키스탄",lat:30,lng:69},{n:"방글라데시",lat:23.5,lng:90},
+  {n:"네팔",lat:28,lng:84},{n:"스리랑카",lat:7.5,lng:80.7},{n:"부탄",lat:27.5,lng:90.4},
+  {n:"아프가니스탄",lat:33,lng:65},{n:"몰디브",lat:3.2,lng:73},
+  // 중앙아시아
+  {n:"카자흐스탄",lat:48,lng:68},{n:"우즈베키스탄",lat:41,lng:64},
+  {n:"투르크메니스탄",lat:39,lng:59},{n:"키르기스스탄",lat:41.5,lng:75},
+  {n:"타지키스탄",lat:38.5,lng:71},
+  // 서남아시아
+  {n:"튀르키예",lat:39,lng:35},{n:"이란",lat:32,lng:54},{n:"이라크",lat:33,lng:44},
+  {n:"사우디아라비아",lat:24,lng:45},{n:"시리아",lat:35,lng:38},{n:"요르단",lat:31,lng:36.5},
+  {n:"이스라엘",lat:31.5,lng:35},{n:"레바논",lat:33.8,lng:35.8},{n:"팔레스타인",lat:31.9,lng:35.2},
+  {n:"아랍에미리트",lat:24,lng:54.5},{n:"카타르",lat:25.3,lng:51.2},{n:"쿠웨이트",lat:29.3,lng:47.5},
+  {n:"오만",lat:22,lng:57},{n:"예멘",lat:15.5,lng:48},{n:"바레인",lat:26,lng:50.5},
+  {n:"아르메니아",lat:40.2,lng:45},{n:"아제르바이잔",lat:40.3,lng:47.5},{n:"조지아",lat:42,lng:43.5},
+];
+
+/* ════════════════════════════════════════
+   D3 지도
+════════════════════════════════════════ */
+const mapWrap=document.getElementById('mapwrap');
+let W=mapWrap.clientWidth||900, H=mapWrap.clientHeight||600;
+const svg=d3.select('#svgmap').attr('width',W).attr('height',H);
+svg.append('rect').attr('width',W).attr('height',H).attr('fill','#060e1a');
+const mapG=svg.append('g').attr('id','map-g');
+const pinG=svg.append('g').attr('id','pin-g');
+const SIDE_W=316;
+const mapW=()=>Math.max(window.innerWidth-SIDE_W,400);
+const mapH=()=>Math.max(window.innerHeight-52,400);
+const projection=d3.geoMercator()
+  .center([100,30])
+  .scale(mapH()*0.75)
+  .translate([mapW()*0.42,mapH()*0.46]);
+const pathGen=d3.geoPath().projection(projection);
+let currentTransform=d3.zoomIdentity;
+const zoomBehavior=d3.zoom().scaleExtent([0.5,25]).on('zoom',e=>{
+  currentTransform=e.transform;
+  mapG.attr('transform',e.transform);
+  pinG.attr('transform',e.transform);
+});
+svg.call(zoomBehavior);
+
+/* ── 앱 시작 (Firebase URL 확인 후 호출) ── */
+function startApp(fbUrl){
+fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')
+  .then(r=>r.json()).then(async world=>{
+    const countries=topojson.feature(world,world.objects.countries);
+    const borders=topojson.mesh(world,world.objects.countries,(a,b)=>a!==b);
+    mapG.selectAll('.c-bg').data(countries.features).join('path').attr('class','c-bg')
+      .attr('d',pathGen).attr('fill','#0d1e30').attr('stroke','#0e2035').attr('stroke-width',0.3);
+
+    // 아시아 국가 — 지역별 색상
+    mapG.selectAll('.c-asia').data(countries.features.filter(f=>ASIA_NUMERIC.has(+f.id))).join('path').attr('class','c-asia')
+      .attr('d',pathGen)
+      .attr('fill',d=>regionColor(d.id))
+      .attr('opacity',0.75)
+      .attr('stroke','rgba(0,0,0,0.35)').attr('stroke-width',0.6)
+      .on('mouseenter',function(e,d){
+        d3.select(this).attr('opacity',1);
+        const ko=ISO_KO[+d.id]; if(ko) showTip(e,ko);
+      })
+      .on('mousemove',moveTip)
+      .on('mouseleave',function(){
+        d3.select(this).attr('opacity',0.75);
+        hideTip();
+      });
+
+    mapG.append('path').datum(borders).attr('fill','none').attr('stroke','rgba(0,0,0,0.25)').attr('stroke-width',0.4).attr('d',pathGen);
+
+    // 국가명 레이블 — 전체
+    COUNTRY_LABELS.forEach(lb=>{
+      const[px,py]=projection([lb.lng,lb.lat]);
+      if(!px||!py) return;
+      mapG.append('text')
+        .attr('x',px).attr('y',py)
+        .attr('text-anchor','middle')
+        .attr('fill','rgba(0,0,0,0.55)')
+        .attr('font-size',9)
+        .attr('font-weight','600')
+        .attr('font-family','Noto Sans KR,sans-serif')
+        .attr('pointer-events','none')
+        .attr('paint-order','stroke')
+        .attr('stroke','rgba(255,255,255,0.4)')
+        .attr('stroke-width',2)
+        .text(lb.n);
+    });
+
+    // 지도 완전히 그려진 후 핀 레이어를 맨 위로 올림
+    svg.node().appendChild(pinG.node());
+    document.getElementById('map-loading').style.display='none';
+
+    // 지도 로드 완료 후 Firebase 초기화 및 핀 로드
+    const ok=initFirebase(fbUrl);
+    if(ok){
+      document.getElementById('refresh-badge').textContent='🟢 실시간 연결됨';
+      document.getElementById('refresh-badge').style.color='var(--teal)';
+      // 실시간 리스너 시작 (초기 데이터도 여기서 받아옴)
+      startRealtimeSync();
+    }else{
+      document.getElementById('refresh-badge').textContent='⚠️ 연결 실패';
+      document.getElementById('refresh-badge').style.color='#ef4444';
+    }
+    updateUI();
+    setView('s');
+  }).catch(()=>{document.getElementById('map-loading').innerHTML='<span style="color:#ef4444;font-size:13px">지도 로드 실패 — 인터넷 확인</span>';});
+} // end startApp
+
+function zoomIn(){svg.transition().duration(300).call(zoomBehavior.scaleBy,1.7);}
+function zoomOut(){svg.transition().duration(300).call(zoomBehavior.scaleBy,0.6);}
+function resetView(){svg.transition().duration(500).call(zoomBehavior.transform,d3.zoomIdentity);}
+function flyTo(lat,lng,k){
+  const[px,py]=projection([lng,lat]);
+  svg.transition().duration(700).call(zoomBehavior.transform,d3.zoomIdentity.translate(W/2-k*px,H/2-k*py).scale(k));
+}
+
+/* ════════════════════════════════════════
+   툴팁 / 토스트
+════════════════════════════════════════ */
+const TIP=document.getElementById('tip');
+function showTip(e,t){TIP.textContent=t;TIP.style.display='block';moveTip(e);}
+function moveTip(e){TIP.style.left=(e.clientX+13)+'px';TIP.style.top=(e.clientY-30)+'px';}
+function hideTip(){TIP.style.display='none';}
+let _tt;
+function toast(m){const el=document.getElementById('toast');el.textContent=m;el.classList.add('on');clearTimeout(_tt);_tt=setTimeout(()=>el.classList.remove('on'),2400);}
+
+/* ════════════════════════════════════════
+   상태
+════════════════════════════════════════ */
+/* ════════════════════════════════════════
+   반별 고정 색상
+════════════════════════════════════════ */
+const CLASS_COLORS={
+  '1반':'#f97316', // 주황
+  '2반':'#2dd4bf', // 청록
+  '3반':'#a78bfa', // 보라
+  '4반':'#f472b6', // 핑크
+  '5반':'#fbbf24', // 노랑
+};
+function classColor(cls){ return CLASS_COLORS[cls]||'#60a5fa'; }
+
+let selPlace=null, photoData=null;
+let allPins=JSON.parse(localStorage.getItem('adm7')||'[]');
+let myClass='',myNum='',myName='';
+let tActiveClass='전체';
+let galFilter='all';
+let galMode='student'; // 'student' | 'teacher'
+let galTeacherClass='전체';
+
+/* 번호 셀렉트 채우기 */
+const selNumEl=document.getElementById('sel-num');
+for(let i=1;i<=20;i++){const o=document.createElement('option');o.textContent=i+'번';o.value=i+'번';selNumEl.appendChild(o);}
+
+/* ════════════════════════════════════════
+   학생 정보 확인
+════════════════════════════════════════ */
+function confirmInfo(){
+  const cls=document.getElementById('sel-class').value;
+  const num=document.getElementById('sel-num').value;
+  const name=document.getElementById('sname').value.trim();
+  if(!cls){toast('반을 선택해주세요');return;}
+  if(!num){toast('번호를 선택해주세요');return;}
+  if(!name){toast('이름을 입력해주세요');document.getElementById('sname').focus();return;}
+  myClass=cls; myNum=num; myName=name;
+  document.getElementById('login-sec').style.display='none';
+  document.getElementById('info-badge').style.display='flex';
+  document.getElementById('info-txt').innerHTML=`<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${classColor(myClass)};margin-right:6px;flex-shrink:0;vertical-align:middle"></span>${myClass} ${myNum} ${myName}`;
+  document.getElementById('search-area').style.opacity='1';
+  document.getElementById('search-area').style.pointerEvents='';
+  document.getElementById('dreammap-btn').classList.add('on');
+  updateUI();
+  applyPinFilter(myClass); // 반드시 마지막에 — 자기 반 핀 표시
+  toast(`👋 ${myClass} ${myNum} ${myName} 님, 환영해요!`);
+}
+function changeInfo(){
+  myClass=''; myNum=''; myName='';
+  document.getElementById('login-sec').style.display='block';
+  document.getElementById('info-badge').style.display='none';
+  document.getElementById('search-area').style.opacity='.4';
+  document.getElementById('search-area').style.pointerEvents='none';
+  document.getElementById('dreammap-btn').classList.remove('on');
+  document.getElementById('extrasec').style.display='none';
+  document.getElementById('custom-sec').classList.remove('on');
+  selPlace=null;
+  updateUI();
+  applyPinFilter('__hide__'); // 반드시 마지막에
+}
+
+/* ════════════════════════════════════════
+   검색
+════════════════════════════════════════ */
+document.getElementById('sinp').addEventListener('input',function(){
+  const q=this.value.trim().toLowerCase();
+  const box=document.getElementById('sres');
+  if(!q){box.classList.remove('open');return;}
+
+  // 도시명 또는 국가명으로 검색 (중복 제거)
+  const seen=new Set();
+  const res=PLACES.filter(p=>{
+    const match=p.n.toLowerCase().includes(q)||p.c.toLowerCase().includes(q);
+    if(!match) return false;
+    const key=p.n+'_'+p.c;
+    if(seen.has(key)) return false;
+    seen.add(key); return true;
+  }).slice(0,10);
+
+  box.innerHTML='';
+  res.forEach(p=>{
+    const el=document.createElement('div');el.className='sitem';
+    el.innerHTML=`<div class="sn">${p.n}</div><div class="sc">${p.c}</div>`;
+    el.onclick=()=>selectPlace(p);box.appendChild(el);
+  });
+  // 직접 추가 항목
+  const addEl=document.createElement('div');
+  addEl.className='sitem add-custom';
+  addEl.innerHTML=`<div class="sn">📌 "${this.value}" 직접 추가하기</div><div class="sc">목록에 없는 장소 입력</div>`;
+  addEl.onclick=()=>openCustomForm(this.value);
+  box.appendChild(addEl);
+  box.classList.add('open');
+});
+document.addEventListener('click',e=>{if(!e.target.closest('.srchwrap'))document.getElementById('sres').classList.remove('open');});
+
+function selectPlace(p){
+  selPlace=p;
+  document.getElementById('sinp').value=p.n;
+  document.getElementById('sres').classList.remove('open');
+  document.getElementById('custom-sec').classList.remove('on');
+  document.getElementById('inp-country').value=p.c;
+  document.getElementById('inp-city').value=p.n;
+  const es=document.getElementById('extrasec');es.style.display='flex';es.style.flexDirection='column';es.style.gap='11px';
+  flyTo(p.lat,p.lng,5);
+  toast(`📍 "${p.n}" 선택됨`);
+}
+
+/* ════════════════════════════════════════
+   직접 장소 추가
+════════════════════════════════════════ */
+function openCustomForm(q){
+  document.getElementById('sres').classList.remove('open');
+  document.getElementById('custom-sec').classList.add('on');
+  document.getElementById('custom-city').value=q||'';
+  document.getElementById('custom-country').value='';
+  document.getElementById('custom-lat').value='';
+  document.getElementById('custom-lng').value='';
+  document.getElementById('extrasec').style.display='none';
+  selPlace=null;
+}
+function cancelCustom(){
+  document.getElementById('custom-sec').classList.remove('on');
+  document.getElementById('sinp').value='';
+}
+function applyCustomPlace(){
+  const city=document.getElementById('custom-city').value.trim();
+  const country=document.getElementById('custom-country').value.trim();
+  if(!city||!country){toast('국가와 도시 이름을 모두 입력해주세요');return;}
+  let lat=parseFloat(document.getElementById('custom-lat').value)||null;
+  let lng=parseFloat(document.getElementById('custom-lng').value)||null;
+  // 위경도 없으면 해당 국가 대략 좌표
+  if(!lat||!lng){
+    const fallback=PLACES.find(p=>p.c===country);
+    lat=fallback?fallback.lat:35; lng=fallback?fallback.lng:100;
+  }
+  selPlace={n:city,c:country,lat,lng};
+  document.getElementById('sinp').value=city;
+  document.getElementById('inp-country').value=country;
+  document.getElementById('inp-city').value=city;
+  document.getElementById('custom-sec').classList.remove('on');
+  const es=document.getElementById('extrasec');es.style.display='flex';es.style.flexDirection='column';es.style.gap='11px';
+  flyTo(lat,lng,5);
+  toast(`📌 "${city}" 직접 추가됨`);
+}
+
+/* ════════════════════════════════════════
+   사진
+════════════════════════════════════════ */
+function applyPhoto(dataUrl){
+  photoData=dataUrl;
+  const prev=document.getElementById('photo-preview');
+  prev.src=dataUrl;prev.classList.add('on');
+  document.getElementById('ph-icon').style.display='none';
+  document.getElementById('ph-hint').style.display='none';
+  document.getElementById('photo-area').classList.add('has-img');
+}
+function loadPhotoFile(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>applyPhoto(ev.target.result);r.readAsDataURL(f);}
+function removePhoto(e){
+  e.stopPropagation();photoData=null;
+  document.getElementById('photo-preview').src='';document.getElementById('photo-preview').classList.remove('on');
+  document.getElementById('ph-icon').style.display='';document.getElementById('ph-hint').style.display='';
+  document.getElementById('photo-area').classList.remove('has-img');document.getElementById('photo-file').value='';
+}
+const photoArea=document.getElementById('photo-area');
+photoArea.addEventListener('dragover',e=>{e.preventDefault();photoArea.classList.add('drag-over');});
+photoArea.addEventListener('dragleave',()=>photoArea.classList.remove('drag-over'));
+photoArea.addEventListener('drop',e=>{
+  e.preventDefault();photoArea.classList.remove('drag-over');
+  const f=e.dataTransfer.files[0];
+  if(f&&f.type.startsWith('image/')){const r=new FileReader();r.onload=ev=>applyPhoto(ev.target.result);r.readAsDataURL(f);}
+});
+
+/* 붙여넣기 (Ctrl+V / Command+V) — 전역 이벤트로 처리 */
+document.addEventListener('paste',e=>{
+  // extrasec(사진 첨부 영역)가 보일 때만 동작
+  if(document.getElementById('extrasec').style.display==='none') return;
+  const items=e.clipboardData&&e.clipboardData.items;
+  if(!items) return;
+  for(const item of items){
+    if(item.type.startsWith('image/')){
+      e.preventDefault();
+      const f=item.getAsFile();
+      if(!f) continue;
+      const r=new FileReader();
+      r.onload=ev=>applyPhoto(ev.target.result);
+      r.readAsDataURL(f);
+      toast('📋 사진이 붙여넣기 되었어요!');
+      break;
+    }
+  }
+});
+
+/* ════════════════════════════════════════
+   핀 추가
+════════════════════════════════════════ */
+function addPin(){
+  if(!myName){toast('먼저 반·번호·이름을 확인해주세요!');return;}
+  if(!selPlace){toast('장소를 먼저 선택해주세요!');return;}
+  const reason=document.getElementById('rreason').value.trim()||'이유 없음';
+  const pin={
+    id:Date.now()+'_'+Math.floor(Math.random()*1000000),
+    classTag:myClass,num:myNum,student:myName,
+    city:selPlace.n,country:selPlace.c,lat:selPlace.lat,lng:selPlace.lng,
+    reason,color:classColor(myClass),photo:photoData||null,
+    time:new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})
+  };
+  allPins.push(pin);
+  save(pin);
+  renderPin(pin);
+  applyPinFilter(myClass); // 방금 꽂은 핀 포함 자기 반 핀 즉시 표시
+  updateUI();
+  document.getElementById('sinp').value='';document.getElementById('rreason').value='';
+  document.getElementById('extrasec').style.display='none';selPlace=null;
+  removePhoto({stopPropagation:()=>{}});
+  toast(`🎉 "${pin.city}" 핀 추가 완료!`);flyTo(pin.lat,pin.lng,5);
+}
+
+/* ════════════════════════════════════════
+   핀 렌더링
+════════════════════════════════════════ */
+function renderPin(pin){
+  const pt=projection([pin.lng,pin.lat]);if(!pt)return;
+  const[px,py]=pt;
+  const col=classColor(pin.classTag);
+  const g=pinG.append('g').attr('class','pinmark').attr('data-pid',pin.id).attr('data-class',pin.classTag).attr('transform',`translate(${px},${py})`);
+  g.append('ellipse').attr('cx',1).attr('cy',13).attr('rx',5).attr('ry',2.5).attr('fill','rgba(0,0,0,0.35)');
+  g.append('path').attr('class','pin-body')
+    .attr('d','M0,-18 C-8,-18 -11,-11 -11,-6 C-11,3 0,14 0,14 C0,14 11,3 11,-6 C11,-11 8,-18 0,-18 Z')
+    .attr('fill',col).attr('stroke','rgba(0,0,0,0.4)').attr('stroke-width',0.8);
+  g.append('circle').attr('cx',0).attr('cy',-6).attr('r',4.5).attr('fill','rgba(255,255,255,0.85)');
+  // 핀 위에 반 첫 글자 표시
+  g.append('text').attr('x',0).attr('y',-3).attr('text-anchor','middle').attr('dominant-baseline','central')
+    .attr('font-size','5.5').attr('font-weight','700').attr('font-family','Noto Sans KR,sans-serif')
+    .attr('fill',col).attr('pointer-events','none')
+    .text(pin.classTag.replace('반',''));
+  g.style('display','none') // 초기에는 모두 숨김 — applyPinFilter가 결정
+    .style('cursor','pointer')
+    .on('click',e=>{e.stopPropagation();openPopup(pin);})
+    .on('mouseenter',e=>showTip(e,`${pin.classTag} ${pin.num} ${pin.student} — ${pin.city}`))
+    .on('mousemove',moveTip).on('mouseleave',hideTip);
+}
+function removeMarker(id){pinG.select(`[data-pid="${id}"]`).remove();}
+
+/* 핀 표시/숨김 필터
+   cls === '__hide__' → 전부 숨김 (로그인 전)
+   cls === '전체'     → 전부 표시 (교사 전체 모드)
+   cls === '1반' 등   → 해당 반만 표시
+*/
+function applyPinFilter(cls){
+  pinG.selectAll('.pinmark').each(function(){
+    const el=d3.select(this);
+    if(cls==='__hide__'){
+      el.style('display','none');
+      return;
+    }
+    const pinClass=el.attr('data-class');
+    const show=(cls==='전체'||pinClass===cls);
+    el.style('display', show ? null : 'none')
+      .style('pointer-events', show ? 'all' : 'none');
+  });
+}
+
+/* ════════════════════════════════════════
+   팝업
+════════════════════════════════════════ */
+function openPopup(pin){
+  document.getElementById('pop-student').textContent=`${pin.classTag} ${pin.num} ${pin.student} · ${pin.time}`;
+  document.getElementById('pop-place').textContent=`📍 ${pin.city}`;
+  document.getElementById('pop-country').textContent=pin.country;
+  document.getElementById('pop-reason').textContent=pin.reason;
+  const img=document.getElementById('pop-img'),noimg=document.getElementById('pop-noimg');
+  if(pin.photo){img.src=pin.photo;img.classList.add('on');noimg.style.display='none';}
+  else{img.classList.remove('on');noimg.style.display='flex';}
+  document.getElementById('popup-overlay').classList.add('on');
+}
+function closePopupOverlay(e){if(e.target===document.getElementById('popup-overlay'))document.getElementById('popup-overlay').classList.remove('on');}
+
+/* ════════════════════════════════════════
+   UI 업데이트
+════════════════════════════════════════ */
+function updateUI(){
+  document.getElementById('totcnt').textContent=allPins.length;
+  document.getElementById('t-pins').textContent=allPins.length;
+  const studs=[...new Set(allPins.map(p=>p.student))];
+  document.getElementById('t-studs').textContent=studs.length;
+  const cls=[...new Set(allPins.filter(p=>p.classTag).map(p=>p.classTag))];
+  document.getElementById('t-classes').textContent=cls.length;
+  if(allPins.length){
+    const cc={};allPins.forEach(p=>{cc[p.country]=(cc[p.country]||0)+1;});
+    const top=Object.entries(cc).sort((a,b)=>b[1]-a[1])[0];
+    document.getElementById('t-top').textContent=top?top[0].slice(0,4):'—';
+  }
+  // 내 핀 — 같은 반만
+  const myPins=allPins.filter(p=>p.student===myName&&p.classTag===myClass);
+  document.getElementById('mycnt').textContent=myPins.length;
+  const ml=document.getElementById('mypins');
+  if(myPins.length&&myName){
+    document.getElementById('mysec').style.display='block';
+    document.getElementById('mydiv').style.display='block';
+    ml.innerHTML='';
+    myPins.slice().reverse().forEach(p=>{
+      const el=document.createElement('div');el.className='mpin';
+      const thumb=p.photo?`<div class="mp-thumb"><img src="${p.photo}" alt=""></div>`:`<div class="mp-thumb">📍</div>`;
+      el.innerHTML=`${thumb}<div style="flex:1"><div class="pname">${p.city}</div><div class="pcountry">${p.country}</div><div class="preason">${p.reason.slice(0,36)}${p.reason.length>36?'…':''}</div></div><button class="pdel" onclick="delPin('${p.id}',event)">✕</button>`;
+      el.onclick=()=>{flyTo(p.lat,p.lng,5);openPopup(p);};ml.appendChild(el);
+    });
+  } else {document.getElementById('mysec').style.display='none';document.getElementById('mydiv').style.display='none';}
+
+  updateTeacher();updateLegend();
+}
+
+function delPin(id,e){
+  e.stopPropagation();
+  allPins=allPins.filter(p=>String(p.id)!==String(id));
+  removeMarker(id);
+  deletePin(id); // Firebase에서 삭제
+  updateUI();
+  applyPinFilter(myClass||'__hide__');
+  toast('핀 삭제됨');
+}
+
+/* ════════════════════════════════════════
+   교사 뷰
+════════════════════════════════════════ */
+function updateTeacher(){
+  // 반 탭
+  const classTabs=document.getElementById('t-class-tabs');
+  const classes=['전체','1반','2반','3반','4반','5반'];
+  classTabs.innerHTML='';
+  classes.forEach(cls=>{
+    const cnt=cls==='전체'?allPins.length:allPins.filter(p=>p.classTag===cls).length;
+    const btn=document.createElement('button');
+    btn.className='t-ctab'+(tActiveClass===cls?' on':'');
+    btn.innerHTML=`${cls} <span style="opacity:.6">${cnt}</span>`;
+    btn.onclick=()=>{tActiveClass=cls;applyPinFilter(cls);updateTeacher();};
+    classTabs.appendChild(btn);
+  });
+
+  // 인기 국가 순위
+  const filtered=tActiveClass==='전체'?allPins:allPins.filter(p=>p.classTag===tActiveClass);
+  const rankWrap=document.getElementById('t-country-rank');
+  const rankList=document.getElementById('t-rank-list');
+  if(filtered.length){
+    const cc={};filtered.forEach(p=>{cc[p.country]=(cc[p.country]||0)+1;});
+    const sorted=Object.entries(cc).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    const max=sorted[0][1];
+    rankList.innerHTML=sorted.map(([country,cnt],i)=>`
+      <div class="rank-item">
+        <span style="font-size:11px;color:var(--tx2);width:14px;text-align:center">${i+1}</span>
+        <span style="font-size:11px;color:var(--tx);flex-shrink:0;min-width:70px">${country}</span>
+        <div class="rank-bar-wrap"><div class="rank-bar" style="width:${Math.round(cnt/max*100)}%"></div></div>
+        <span class="rank-cnt">${cnt}</span>
+      </div>`).join('');
+    rankWrap.style.display='block';
+  } else {
+    rankWrap.style.display='none';
+  }
+
+  // 목록
+  const list=document.getElementById('tlist');
+  if(!filtered.length){
+    list.innerHTML='<div style="padding:24px;text-align:center;font-size:13px;color:var(--tx2)">이 반의 핀이 없어요</div>';
+    return;
+  }
+  const bs={};filtered.forEach(p=>{const key=`${p.classTag}_${p.num}_${p.student}`;if(!bs[key])bs[key]=[];bs[key].push(p);});
+  list.innerHTML='';
+  const sortedKeys=Object.keys(bs).sort((a,b)=>{
+    const[ac,an]=a.split('_');const[bc,bn]=b.split('_');
+    if(ac!==bc)return ac.localeCompare(bc);
+    return(parseInt(an)||0)-(parseInt(bn)||0);
+  });
+  sortedKeys.forEach((key,i)=>{
+    const pins=bs[key];const p0=pins[0];
+    const ac=classColor(p0.classTag);
+    const bl=document.createElement('div');bl.className='sblock';
+    bl.innerHTML=`
+      <div class="shdr" onclick="togBlk(this)">
+        <div class="sav" style="background:${ac}22;color:${ac}">${p0.num||'?'}</div>
+        <div class="snm">${p0.classTag} ${p0.student}</div>
+        <div class="scnt">${pins.length}개</div>
+        <span style="color:var(--tx2);font-size:10px;margin-left:4px">▾</span>
+      </div>
+      <div class="spins">
+        ${pins.map(p=>`
+          <div class="tprow">
+            <div class="tp-thumb">${p.photo?`<img src="${p.photo}" alt="">`:'📍'}</div>
+            <div style="flex:1">
+              <div class="tpplace">${p.city} <span style="color:var(--teal);font-size:10px">${p.country}</span></div>
+              <div class="tpreason">${p.reason.slice(0,60)}${p.reason.length>60?'…':''}</div>
+            </div>
+            <button class="tp-del" onclick="teacherDelPin('${p.id}',event)" title="핀 삭제">✕</button>
+          </div>`).join('')}
+      </div>`;
+    list.appendChild(bl);
+    bl.querySelectorAll('.tprow').forEach((row,ri)=>{
+      row.onclick=(e)=>{
+        if(e.target.classList.contains('tp-del'))return;
+        flyTo(pins[ri].lat,pins[ri].lng,5);openPopup(pins[ri]);
+      };
+    });
+  });
+}
+function togBlk(h){h.classList.toggle('open');h.nextElementSibling.classList.toggle('open');}
+
+/* 교사 핀 삭제 */
+function teacherDelPin(id,e){
+  e.stopPropagation();
+  if(!confirm('이 핀을 삭제할까요?'))return;
+  allPins=allPins.filter(p=>String(p.id)!==String(id));
+  removeMarker(id);
+  deletePin(id);
+  updateUI();
+  reapplyFilter();
+  toast('핀 삭제됨');
+}
+
+/* ════════════════════════════════════════
+   범례
+════════════════════════════════════════ */
+function updateLegend(){
+  const leg=document.getElementById('legend');
+  // 학생 뷰에서는 범례 숨김
+  const isTeacherTab=document.getElementById('tab-t').classList.contains('on');
+  if(!isTeacherTab){ leg.classList.remove('on'); return; }
+  const classes=['1반','2반','3반','4반','5반'];
+  const present=classes.filter(c=>allPins.some(p=>p.classTag===c));
+  if(!present.length){leg.classList.remove('on');return;}
+  leg.innerHTML='<div class="ltitle">반별 핀</div>';
+  present.forEach(cls=>{
+    const cnt=allPins.filter(p=>p.classTag===cls).length;
+    const el=document.createElement('div');el.className='litem';
+    el.innerHTML=`<div class="ldot" style="background:${classColor(cls)}"></div><span>${cls}</span><span class="lcnt">${cnt}</span>`;
+    el.onclick=()=>{tActiveClass=cls;applyPinFilter(cls);updateTeacher();setView('t');};
+    leg.appendChild(el);
+  });
+  leg.classList.add('on');
+}
+
+/* ════════════════════════════════════════
+   교사 액션
+════════════════════════════════════════ */
+function fitAll(){
+  if(!allPins.length){toast('핀이 없어요!');return;}
+  const lats=allPins.map(p=>p.lat),lngs=allPins.map(p=>p.lng);
+  flyTo((Math.max(...lats)+Math.min(...lats))/2,(Math.max(...lngs)+Math.min(...lngs))/2,2.5);
+}
+function exportTxt(){
+  if(!allPins.length){toast('핀이 없어요!');return;}
+  const filtered=tActiveClass==='전체'?allPins:allPins.filter(p=>p.classTag===tActiveClass);
+  let t=`📍 아시아 드림맵 — ${tActiveClass} 결과\n\n`;
+  const bs={};filtered.forEach(p=>{const k=`${p.classTag}_${p.num}_${p.student}`;if(!bs[k])bs[k]=[];bs[k].push(p);});
+  Object.entries(bs).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true})).forEach(([k,ps])=>{
+    t+=`[${ps[0].classTag} ${ps[0].num} ${ps[0].student}]\n`;
+    ps.forEach(p=>{t+=`  - ${p.city} (${p.country}): ${p.reason}\n`;});t+='\n';
+  });
+  navigator.clipboard.writeText(t).then(()=>toast('📋 복사됨!')).catch(()=>alert(t));
+}
+async function clearAll(){
+  if(!confirm('모든 핀을 삭제할까요?'))return;
+  allPins=[];
+  pinG.selectAll('*').remove();
+  // Firebase 전체 삭제
+  try{
+    await fetch(`${FB_URL}.json`,{method:'DELETE'});
+  }catch(e){console.error('전체 삭제 실패',e);}
+  updateUI();
+  toast('초기화 완료');
+}
+
+/* ════════════════════════════════════════
+   우리 반 드림맵 갤러리 — 학생용
+════════════════════════════════════════ */
+function openGallery(){
+  if(!myClass){toast('먼저 반·번호·이름을 확인해주세요!');return;}
+  galMode='student';
+  galTeacherClass=myClass;
+  document.getElementById('gal-class-name').textContent=`— ${myClass}`;
+  document.getElementById('gal-class-tabs').style.display='none';
+  document.getElementById('gallery-overlay').classList.add('on');
+  document.querySelectorAll('.gal-filter').forEach(b=>b.classList.remove('on'));
+  document.querySelector('.gal-filter[data-f="all"]').classList.add('on');
+  galFilter='all';
+  document.getElementById('gal-search').value='';
+  renderGallery();
+}
+
+/* 교사용 갤러리 열기 */
+function openTeacherGallery(){
+  galMode='teacher';
+  galTeacherClass=tActiveClass;
+  const tabBar=document.getElementById('gal-class-tabs');
+  tabBar.style.display='flex';
+  renderTeacherGalTabs();
+  document.getElementById('gal-class-name').textContent=galTeacherClass==='전체'?'— 전체 학년':`— ${galTeacherClass}`;
+  document.getElementById('gallery-overlay').classList.add('on');
+  document.querySelectorAll('#gallery-bar .gal-filter').forEach(b=>b.classList.toggle('on',b.dataset.f==='all'));
+  galFilter='all';
+  document.getElementById('gal-search').value='';
+  renderGallery();
+}
+
+function renderTeacherGalTabs(){
+  const tabBar=document.getElementById('gal-class-tabs');
+  tabBar.innerHTML='';
+  const classes=['전체','1반','2반','3반','4반','5반'];
+  classes.forEach(cls=>{
+    const cnt=cls==='전체'?allPins.length:allPins.filter(p=>p.classTag===cls).length;
+    if(cnt===0&&cls!=='전체') return;
+    const btn=document.createElement('button');
+    btn.className='gal-ctab'+(galTeacherClass===cls?' on':'');
+    const dot=cls!=='전체'?`<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${classColor(cls)};margin-right:5px;vertical-align:middle;flex-shrink:0"></span>`:'';
+    btn.innerHTML=`${dot}${cls} <span style="opacity:.55;font-size:10px;margin-left:2px">${cnt}</span>`;
+    btn.onclick=()=>{
+      galTeacherClass=cls;
+      document.getElementById('gal-class-name').textContent=cls==='전체'?'— 전체 학년':`— ${cls}`;
+      tabBar.querySelectorAll('.gal-ctab').forEach(b=>b.classList.remove('on'));
+      btn.classList.add('on');
+      renderGallery();
+    };
+    tabBar.appendChild(btn);
+  });
+}
+
+function setGalFilter(f,btn){
+  galFilter=f;
+  document.querySelectorAll('#gallery-bar .gal-filter').forEach(b=>b.classList.toggle('on',b.dataset.f===f));
+  renderGallery();
+}
+
+function renderGallery(){
+  const q=(document.getElementById('gal-search').value||'').toLowerCase();
+  // 대상 반 결정
+  const targetClass = galMode==='teacher' ? galTeacherClass : myClass;
+  let pins = targetClass==='전체' ? allPins : allPins.filter(p=>p.classTag===targetClass);
+  if(galFilter==='photo') pins=pins.filter(p=>p.photo);
+  if(q) pins=pins.filter(p=>p.student.includes(q)||p.city.toLowerCase().includes(q)||p.country.includes(q)||p.classTag.includes(q));
+  // 반→번호 순 정렬
+  pins=[...pins].sort((a,b)=>{
+    if(a.classTag!==b.classTag) return a.classTag.localeCompare(b.classTag);
+    return (parseInt(a.num)||0)-(parseInt(b.num)||0);
+  });
+
+  const grid=document.getElementById('gallery-grid');
+  if(!pins.length){
+    grid.innerHTML='<div class="gal-empty">핀이 없어요! 친구들이 핀을 꽂으면 여기에 나타납니다 🌏</div>';
+    return;
+  }
+  grid.innerHTML=pins.map(p=>`
+    <div class="gcard" onclick='galCardClick(${JSON.stringify(p).replace(/'/g,"&#39;")})'>
+      <div class="gcard-img">
+        ${p.photo?`<img src="${p.photo}" alt="">`:'🌏'}
+        <div class="gcard-country-badge">${p.country}</div>
+        <div style="position:absolute;top:7px;left:8px;background:${classColor(p.classTag)};color:#000;font-size:9px;font-weight:700;padding:2px 7px;border-radius:20px;opacity:.92">${p.classTag}</div>
+      </div>
+      <div class="gcard-body">
+        <div class="gcard-stu">
+          <span style="color:${classColor(p.classTag)}">${p.student}</span>
+          <span class="gcard-num">${p.num}</span>
+        </div>
+        <div class="gcard-place">${p.city}</div>
+        <div class="gcard-reason">${p.reason}</div>
+      </div>
+    </div>`).join('');
+}
+
+function galCardClick(pin){
+  document.getElementById('gallery-overlay').classList.remove('on');
+  flyTo(pin.lat,pin.lng,6);
+  setTimeout(()=>openPopup(pin),750);
+}
+
+/* ════════════════════════════════════════
+   뷰 전환
+════════════════════════════════════════ */
+function setView(v){
+  document.getElementById('sv').style.display=v==='s'?'flex':'none';
+  document.getElementById('tv').style.display=v==='t'?'flex':'none';
+  document.getElementById('tab-s').classList.toggle('on',v==='s');
+  document.getElementById('tab-t').classList.toggle('on',v==='t');
+  if(v==='t'){
+    updateTeacher();
+    updateLegend();
+    applyPinFilter(tActiveClass);
+  } else {
+    updateLegend();
+    applyPinFilter(myClass||'__hide__');
+  }
+}
+
+/* 핀 필터를 현재 상태에 맞게 재적용 — 어디서든 호출 가능 */
+function reapplyFilter(){
+  const isTeacherTab=document.getElementById('tab-t').classList.contains('on');
+  if(isTeacherTab){
+    applyPinFilter(tActiveClass);
+  } else {
+    applyPinFilter(myClass||'__hide__');
+  }
+}
+
+/* ════════════════════════════════════════
+   Firebase 설정 화면
+════════════════════════════════════════ */
+function confirmSetup(){
+  const url=document.getElementById('fb-url-inp').value.trim().replace(/\/$/,'');
+  if(!url||!url.includes('firebaseio.com')&&!url.includes('firebasedatabase.app')){
+    alert('올바른 Firebase URL을 입력해주세요.\n예) https://my-project-default-rtdb.firebaseio.com');
+    return;
+  }
+  localStorage.setItem('fb-url',url);
+  document.getElementById('setup-screen').style.display='none';
+  startApp(url);
+}
+function resetSetup(){
+  localStorage.removeItem('fb-url');
+  document.getElementById('setup-screen').style.display='flex';
+  document.getElementById('fb-url-inp').value='';
+  document.getElementById('s-saved-wrap').style.display='none';
+  document.getElementById('setup-reset').style.display='none';
+}
+
+/* ════════════════════════════════════════
+   Firebase Realtime Database 연동 (compat SDK)
+════════════════════════════════════════ */
+let _db=null;
+
+function initFirebase(url){
+  try{
+    firebase.initializeApp({databaseURL:url});
+    _db=firebase.database();
+    return true;
+  }catch(e){
+    console.error('Firebase 초기화 실패',e);
+    return false;
+  }
+}
+
+/* 핀 저장 */
+async function save(pin){
+  if(!_db)return;
+  try{
+    await _db.ref(`pins/${pin.id}`).set(pin);
+  }catch(e){
+    console.error('저장 실패',e);
+    toast('⚠️ 저장 실패. 인터넷 연결을 확인해주세요.');
+  }
+}
+
+/* 핀 삭제 */
+async function deletePin(id){
+  if(!_db)return;
+  try{
+    await _db.ref(`pins/${id}`).remove();
+  }catch(e){console.error('삭제 실패',e);}
+}
+
+/* 전체 핀 불러오기 */
+async function loadAllPins(){
+  if(!_db)return[];
+  try{
+    const snap=await _db.ref('pins').get();
+    if(!snap.exists())return[];
+    return Object.values(snap.val()).filter(Boolean);
+  }catch(e){
+    console.error('불러오기 실패',e);
+    return[];
+  }
+}
+
+/* Firebase 실시간 리스너 — 다른 기기 변경사항 즉시 반영 */
+function startRealtimeSync(){
+  if(!_db)return;
+  _db.ref('pins').on('value',snap=>{
+    const data=snap.exists()?snap.val():{};
+    const fresh=Object.values(data).filter(Boolean);
+
+    // 삭제된 핀 마커 제거
+    allPins.forEach(p=>{
+      if(!fresh.find(x=>String(x.id)===String(p.id))){
+        removeMarker(p.id);
+      }
+    });
+
+    // 새로 추가된 핀만 렌더
+    fresh.forEach(p=>{
+      if(!allPins.find(x=>String(x.id)===String(p.id))){
+        renderPin(p);
+      }
+    });
+
+    // allPins 완전 교체 (가장 중요 — 통계/목록 정확도 보장)
+    allPins=fresh;
+
+    // 전체 UI 업데이트 (학생 수·참여 반·내 핀 목록 모두 반영)
+    updateUI();
+    reapplyFilter();
+  });
+}
+
+/* ════════════════════════════════════════
+   카운트다운 배지 (실시간 연결 표시용)
+════════════════════════════════════════ */
+let _refreshCountdown=30;
+function tickRefresh(){
+  _refreshCountdown--;
+  if(_refreshCountdown<=0) _refreshCountdown=30;
+  const el=document.getElementById('refresh-badge');
+  if(el) el.textContent=`🔴 실시간 연결 중`;
+  setTimeout(tickRefresh,1000);
+}
+
+/* ── init ── */
+const isTeacher=location.search.includes('teacher');
+if(!isTeacher) document.getElementById('tab-t').style.display='none';
+
+// 저장된 Firebase URL 확인
+(function(){
+  const saved=localStorage.getItem('fb-url');
+  if(saved){
+    // 저장된 URL 있으면 설정 화면에 표시 후 자동 시작
+    document.getElementById('s-saved-wrap').style.display='block';
+    document.getElementById('s-saved-url').textContent=saved;
+    document.getElementById('fb-url-inp').value=saved;
+    document.getElementById('setup-reset').style.display='block';
+    document.getElementById('setup-confirm').textContent='연결된 DB로 시작하기 →';
+    // 자동 시작
+    document.getElementById('setup-screen').style.display='none';
+    startApp(saved);
+  }
+  // 저장된 URL 없으면 설정 화면 그대로 표시
+})();
+
+window.addEventListener('resize',()=>{
+  W=mapWrap.clientWidth;H=mapWrap.clientHeight;
+  svg.attr('width',W).attr('height',H);svg.select('rect').attr('width',W).attr('height',H);
+  projection.scale(mapH()*0.75).translate([mapW()*0.42,mapH()*0.46]);
+  mapG.selectAll('path').attr('d',pathGen);
+});
+</script>
+</body>
+</html>
